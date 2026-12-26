@@ -3,12 +3,13 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import chromadb
 
 from filingsiq.rag.chunks import Paragraph, chunk_blocks
 from filingsiq.rag.embeddings import MODEL, REVISION, Embedder
+from filingsiq.rag.ranking import bm25_ranking, fuse
 from filingsiq.sec.cli import parse_args
 from filingsiq.sec.sections import Block
 
@@ -16,6 +17,10 @@ SECTIONS_DIR = Path("data/sections")
 INDEX_DIR = Path("data/index")
 COLLECTION = "filings"
 MODEL_ID = f"{MODEL}@{REVISION}"
+# How many chunks each ranking contributes before they are combined.
+CANDIDATES = 50
+
+Mode = Literal["semantic", "keyword", "hybrid"]
 
 
 class FilingIndexError(RuntimeError):
@@ -34,7 +39,6 @@ class TextEmbedder(Protocol):
 class Hit:
     """A chunk found by a search, with everything needed to cite it."""
 
-    similarity: float  # cosine, higher is closer; only the order is meaningful
     ticker: str
     section: str
     accession_number: str
@@ -104,41 +108,50 @@ class FilingIndex:
         top_k: int = 5,
         ticker: str | None = None,
         section: str | None = None,
+        mode: Mode = "hybrid",
     ) -> list[Hit]:
-        """Return the closest chunks, best first, even if none answers the question."""
+        """Return the best chunks, best first, even if none answers the question.
+
+        "semantic" compares meaning, "keyword" compares words (BM25), and "hybrid"
+        combines both rankings.
+        """
         filters = [
             {key: value}
             for key, value in (("ticker", ticker), ("section", section))
             if value
         ]
         where = {"$and": filters} if len(filters) > 1 else (filters or [None])[0]
-        if not self._collection.get(where=where, limit=1)["ids"]:
+        # A few hundred chunks: reading them all for each search is fast enough.
+        stored = self._collection.get(where=where)
+        if not stored["ids"]:
             raise FilingIndexError(
                 f"Nothing indexed for {ticker or 'any company'}. "
                 "Run first: python -m filingsiq.rag.index"
             )
-        result = self._collection.query(
-            query_embeddings=[self._embedder.embed_query(question)],
-            n_results=top_k,
-            where=where,
-        )
-        return [
-            _to_hit(text, dict(metadata), distance)
-            for text, metadata, distance in zip(
-                result["documents"][0],
-                result["metadatas"][0],
-                result["distances"][0],
-                strict=True,
+        texts = dict(zip(stored["ids"], stored["documents"], strict=True))
+        metadatas = dict(zip(stored["ids"], stored["metadatas"], strict=True))
+
+        candidates = max(top_k, CANDIDATES)
+        rankings = []
+        if mode != "keyword":
+            result = self._collection.query(
+                query_embeddings=[self._embedder.embed_query(question)],
+                n_results=candidates,
+                where=where,
             )
-        ]
+            rankings.append(result["ids"][0])
+        if mode != "semantic":
+            rankings.append(bm25_ranking(question, texts)[:candidates])
+        return [_to_hit(texts[id_], metadatas[id_]) for id_ in fuse(rankings)[:top_k]]
 
 
-def _to_hit(text: str, metadata: dict[str, Any], distance: float) -> Hit:
-    pages = metadata.pop("pages")
+def _to_hit(text: str, metadata: dict[str, Any]) -> Hit:
+    source = {key: value for key, value in metadata.items() if key != "pages"}
     paragraphs = tuple(
-        Paragraph(line, page) for line, page in zip(text.split("\n"), pages, strict=True)
+        Paragraph(line, page)
+        for line, page in zip(text.split("\n"), metadata["pages"], strict=True)
     )
-    return Hit(similarity=1 - distance, paragraphs=paragraphs, **metadata)
+    return Hit(paragraphs=paragraphs, **source)
 
 
 def main(argv: list[str] | None = None) -> None:

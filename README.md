@@ -6,7 +6,7 @@ explain public company filings with source-grounded answers.
 **Status:** early development, for Apple, Microsoft and NVIDIA. It downloads the
 latest 10-K filings from SEC EDGAR, extracts revenue, operating income and net
 income from the SEC's XBRL data, extracts the text of Risk Factors and
-Management's Discussion and Analysis (MD&A), and searches that text by meaning.
+Management's Discussion and Analysis (MD&A), and searches that text.
 It returns passages with their page numbers; it does not write answers yet.
 
 ## Setup
@@ -59,9 +59,12 @@ python -m filingsiq.rag.search "What are Apple's supply chain risks?" --ticker A
 
 The first command splits the sections into chunks, turns each chunk into a vector
 and stores them in `data/index/`. Its first run downloads the embedding model
-(133 MB) from Hugging Face. The second prints the five closest chunks, with the
+(133 MB) from Hugging Face. The second prints the five best chunks, with the
 filing, section and page of every paragraph. Ask in English, like the filings.
 Narrow a search with `--ticker`, `--section risk_factors` or `--section mda`.
+
+By default the search is hybrid: it combines a ranking by meaning with a ranking by
+shared words. `--mode semantic` and `--mode keyword` run only one of them.
 
 ## Search quality
 
@@ -74,6 +77,11 @@ five results. MRR also rewards a higher rank: 1 for first place, 1/2 for second.
 | Search | hit@1 | hit@5 | MRR@5 |
 |---|---|---|---|
 | Semantic | 5/15 | 12/15 | 0.51 |
+| Keyword (BM25) | 7/15 | 11/15 | 0.59 |
+| Hybrid (default) | 6/15 | 12/15 | 0.59 |
+
+Hybrid search did not find more answers than semantic search: it gained one question
+and lost another. It did rank the evidence higher on average.
 
 Fifteen questions are few: one question moves hit@5 by 7 points. The scoring is
 also strict. A result can answer the question with a passage that is not listed
@@ -123,12 +131,18 @@ pytest -m model   # runs the real embedding model
   licensed. Its revision is pinned, and an index built with another one is
   refused, because their vectors cannot be compared.
 - **Text too long for the model is an error**, never silently cut.
+- **Hybrid search:** embeddings find other wordings, such as "vendor" for "supplier".
+  BM25 finds exact names, such as "Groq". Their scores have different scales, so
+  reciprocal rank fusion combines the ranks instead. All settings are the usual
+  defaults, because tuning them on 15 questions would only fit those questions.
+- **BM25 runs in memory** on every search. That is simple, and fast enough for a few
+  hundred chunks, but not for thousands of filings.
 - **Tables are not indexed**, so no result quotes a figure from a shifted column.
 
 ## Known limitations
 
-- Search always returns the closest chunks, even if none answers the question.
-  The similarity is only good for ordering: unrelated texts also score high.
+- Search always returns the best chunks it has, even if none answers the question.
+- BM25 matches exact word forms only: "chip" does not find "chips".
 - A paragraph that continues on the next page is cited with its first page.
 - Some of Apple's headings are full sentences. They look like paragraphs, so one can
   end up at the end of the chunk before its text.
