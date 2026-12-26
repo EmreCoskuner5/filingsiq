@@ -58,7 +58,6 @@ def test_the_closest_chunk_comes_first_with_its_source(index):
         "AAPL", "risk_factors", "1", "2026-09-26",
     )
     assert hit.source_url == "https://www.sec.gov/AAPL.htm"
-    assert hit.similarity == pytest.approx(1, abs=0.01)
 
 
 def test_filters_by_company_and_section(index):
@@ -70,6 +69,21 @@ def test_filters_by_company_and_section(index):
 
 def test_top_k_limits_the_results(index):
     assert len(index.search("supply", top_k=2)) == 2
+
+
+def test_modes_use_meaning_words_or_both(tmp_path):
+    index = FilingIndex(tmp_path, FakeEmbedder())
+    texts = ["Supply supply.", "Groq license.", "Supply from Groq."]
+    blocks = [(page, text) for page, text in enumerate(texts, start=1)]
+    index.replace_ticker("NVDA", [document("NVDA", mda=blocks)])
+
+    def search(mode):
+        return [h.text for h in index.search("Groq supply", mode=mode)]
+
+    # The fake embedder knows "supply" but not "Groq", like a rare name.
+    assert search("semantic")[-1] == "Groq license."
+    assert search("keyword")[0] == search("hybrid")[0] == "Supply from Groq."
+    assert index.search("unknown words", mode="keyword") == []
 
 
 def test_reindexing_replaces_only_that_company(index):

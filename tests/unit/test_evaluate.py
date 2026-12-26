@@ -12,7 +12,7 @@ EVIDENCE = [{"page": 8, "quote": "single-source partners"}]
 
 
 def hit(text, page):
-    return Hit(0.7, "AAPL", "mda", "1", "2026-09-26", "url", (Paragraph(text, page),))
+    return Hit("AAPL", "mda", "1", "2026-09-26", "url", (Paragraph(text, page),))
 
 
 def test_rank_is_the_first_hit_with_the_quote():
