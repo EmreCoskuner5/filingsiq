@@ -1,0 +1,129 @@
+{
+  "filings": {
+    "AAPL": "0000320193-26-000026",
+    "MSFT": "0001193125-26-323660",
+    "NVDA": "0001045810-26-000021"
+  },
+  "questions": [
+    {
+      "ticker": "AAPL",
+      "question": "Which risks come from Apple's reliance on outsourced manufacturing?",
+      "evidence": [
+        {"page": 8, "quote": "depends on component and product manufacturing and logistical services provided by outsourcing partners"},
+        {"page": 8, "quote": "The Company relies on single-source partners"},
+        {"page": 6, "quote": "manufacturing is performed in whole or in part by outsourcing partners"}
+      ]
+    },
+    {
+      "ticker": "AAPL",
+      "question": "How could a stronger or weaker dollar affect Apple's sales?",
+      "evidence": [
+        {"page": 18, "quote": "The weakening of foreign currencies relative to the U.S. dollar adversely affects"},
+        {"page": 18, "quote": "a strengthening of foreign currencies relative to the U.S. dollar"}
+      ]
+    },
+    {
+      "ticker": "AAPL",
+      "question": "Why might the money Apple gets from Google be at risk?",
+      "evidence": [
+        {"page": 17, "quote": "the Company earns revenue from licensing arrangements with Google LLC"}
+      ]
+    },
+    {
+      "ticker": "AAPL",
+      "question": "How much of its own stock did Apple buy back in 2026?",
+      "evidence": [
+        {"page": 28, "quote": "the Company repurchased $85.8 billion of its common stock"}
+      ]
+    },
+    {
+      "ticker": "AAPL",
+      "question": "Why did Apple's tax rate change in 2026?",
+      "evidence": [
+        {"page": 28, "quote": "effective tax rate for 2026 was higher compared to 2025"}
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "question": "What could limit Microsoft's ability to build more datacenters?",
+      "evidence": [
+        {"page": 22, "quote": "depends on the availability of permitted and buildable land"},
+        {"page": 22, "quote": "could restrict our ability to develop or expand datacenter capacity"},
+        {"page": 22, "quote": "limited suppliers for certain critical device and datacenter components"},
+        {"page": 22, "quote": "requires significant numbers of skilled technical, engineering, construction, and operational personnel"},
+        {"page": 35, "quote": "Our datacenters depend on the availability of"}
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "question": "How did OpenAI affect Microsoft's profit this year?",
+      "evidence": [
+        {"page": 38, "quote": "positively impacted by net gains from investments in OpenAI"},
+        {"page": 41, "quote": "from investments in OpenAI, primarily net recognized gains"}
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "question": "Who is trying to hack Microsoft?",
+      "evidence": [
+        {"page": 17, "quote": "including nation-states, state-sponsored organizations, or cybercriminal groups"}
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "question": "What drove Azure growth?",
+      "evidence": [
+        {"page": 39, "quote": "Azure and other cloud services revenue grew 41% driven by"}
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "question": "How could European rules on artificial intelligence affect Microsoft?",
+      "evidence": [
+        {"page": 24, "quote": "the EU’s AI Act may increase costs"}
+      ]
+    },
+    {
+      "ticker": "NVDA",
+      "question": "How do U.S. export rules limit what NVIDIA can sell to China?",
+      "evidence": [
+        {"page": 26, "quote": "As a result of these requirements, we incurred a $4.5 billion charge"},
+        {"page": 26, "quote": "granted licenses that would allow us to ship certain H20 products"},
+        {"page": 26, "quote": "granted a license that would allow us to ship small amounts of H200 products"},
+        {"page": 36, "quote": "granted a license that would allow us to ship small amounts of H200 products"},
+        {"page": 36, "quote": "a license is required for exports of our H20 product into the China market"}
+      ]
+    },
+    {
+      "ticker": "NVDA",
+      "question": "Does NVIDIA depend on a few big customers?",
+      "evidence": [
+        {"page": 13, "quote": "a concentration of sales to customers who purchase directly or indirectly from us"},
+        {"page": 23, "quote": "amount of our revenue from a limited number of customers"},
+        {"page": 41, "quote": "sales to one direct customer represented 22% of total revenue"}
+      ]
+    },
+    {
+      "ticker": "NVDA",
+      "question": "Why did NVIDIA's gross margin fall in fiscal year 2026?",
+      "evidence": [
+        {"page": 37, "quote": "Gross margin decreased in fiscal year 2026 as our business model transitioned"},
+        {"page": 41, "quote": "Gross margins decreased to 71.1% in fiscal year 2026"}
+      ]
+    },
+    {
+      "ticker": "NVDA",
+      "question": "Who makes NVIDIA's chips?",
+      "evidence": [
+        {"page": 17, "quote": "We depend on foundries to manufacture our semiconductor wafers"}
+      ]
+    },
+    {
+      "ticker": "NVDA",
+      "question": "What could go wrong with the Groq deal?",
+      "evidence": [
+        {"page": 14, "quote": "intellectual property license arrangement with Groq"}
+      ]
+    }
+  ]
+}

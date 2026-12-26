@@ -3,14 +3,16 @@
 AI-powered financial document intelligence: retrieve, analyze, compare and
 explain public company filings with source-grounded answers.
 
-**Status:** early development. Three commands work so far, for Apple, Microsoft
-and NVIDIA. They download the latest 10-K filings from SEC EDGAR, extract
-revenue, operating income and net income from the SEC's XBRL data, and extract
-the text of Risk Factors and Management's Discussion and Analysis (MD&A).
+**Status:** early development, for Apple, Microsoft and NVIDIA. It downloads the
+latest 10-K filings from SEC EDGAR, extracts revenue, operating income and net
+income from the SEC's XBRL data, extracts the text of Risk Factors and
+Management's Discussion and Analysis (MD&A), and searches that text by meaning.
+It returns passages with their page numbers; it does not write answers yet.
 
 ## Setup
 
-Requires Python 3.12 or newer.
+Requires Python 3.12 or newer. On a Mac, PyTorch needs Apple Silicon and macOS 14
+or newer.
 
 ```bash
 python -m venv .venv
@@ -50,11 +52,39 @@ Risk Factors and MD&A to `data/sections/<ticker>/<accession number>/sections.jso
 Each section is a list of paragraphs and tables in reading order, each with the
 page number printed in the filing, so that an answer can cite its source.
 
+```bash
+python -m filingsiq.rag.index                 # all three companies
+python -m filingsiq.rag.search "What are Apple's supply chain risks?" --ticker AAPL
+```
+
+The first command splits the sections into chunks, turns each chunk into a vector
+and stores them in `data/index/`. Its first run downloads the embedding model
+(133 MB) from Hugging Face. The second prints the five closest chunks, with the
+filing, section and page of every paragraph. Ask in English, like the filings.
+Narrow a search with `--ticker`, `--section risk_factors` or `--section mda`.
+
+## Search quality
+
+`python -m filingsiq.rag.evaluate` asks the 15 questions in
+[evals/retrieval.json](evals/retrieval.json), five per company, and looks for a
+quote that answers each one. A test checks that every quote is in the filing, on
+the page given. hit@5 is the share of questions with such a quote in the first
+five results. MRR also rewards a higher rank: 1 for first place, 1/2 for second.
+
+| Search | hit@1 | hit@5 | MRR@5 |
+|---|---|---|---|
+| Semantic | 5/15 | 12/15 | 0.51 |
+
+Fifteen questions are few: one question moves hit@5 by 7 points. The scoring is
+also strict. A result can answer the question with a passage that is not listed
+as evidence, and still count as a miss.
+
 ## Tests
 
 ```bash
-pytest            # no network; also checks the filings in data/raw, if any
+pytest            # no network; also checks the filings in data/, if any
 pytest -m live    # calls the real SEC servers, needs SEC_USER_AGENT
+pytest -m model   # runs the real embedding model
 ```
 
 ## Design decisions
@@ -86,9 +116,22 @@ pytest -m live    # calls the real SEC servers, needs SEC_USER_AGENT
   end with punctuation, and it keeps the page number where it starts.
 - **Tables stay separate from paragraphs:** they give context, and Microsoft also
   defines its metrics in them. Financial figures still come from XBRL.
+- **Chunks are whole paragraphs:** consecutive paragraphs of one section, up to
+  350 tokens. Only a longer paragraph is split, between sentences. There is no
+  overlap between chunks.
+- **Embedding model:** `bge-small-en-v1.5`, small enough for a laptop CPU and MIT
+  licensed. Its revision is pinned, and an index built with another one is
+  refused, because their vectors cannot be compared.
+- **Text too long for the model is an error**, never silently cut.
+- **Tables are not indexed**, so no result quotes a figure from a shifted column.
 
 ## Known limitations
 
+- Search always returns the closest chunks, even if none answers the question.
+  The similarity is only good for ordering: unrelated texts also score high.
+- A paragraph that continues on the next page is cited with its first page.
+- Some of Apple's headings are full sentences. They look like paragraphs, so one can
+  end up at the end of the chunk before its text.
 - Only AAPL, MSFT and NVDA are supported. Fiscal years end in different months,
   so the latest 10-Ks do not cover the same period. Compare `period_end` first.
 - `period_start` in `metadata.json` is `null`: the SEC submissions feed gives
