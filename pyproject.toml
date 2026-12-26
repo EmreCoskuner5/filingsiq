@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "filingsiq"
+version = "0.1.0"
+description = "AI-Powered Financial Document Intelligence"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27,<1",
+    "python-dotenv>=1.0,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Live tests call the real SEC servers, so they only run with: pytest -m live
+addopts = "--strict-markers -m 'not live'"
+markers = ["live: calls the real SEC EDGAR servers"]
