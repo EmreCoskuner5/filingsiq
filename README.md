@@ -3,8 +3,9 @@
 AI-powered financial document intelligence: retrieve, analyze, compare and
 explain public company filings with source-grounded answers.
 
-**Status:** early development. The first module downloads the latest
-10-K filings of Apple, Microsoft and NVIDIA from SEC EDGAR.
+**Status:** early development. Two commands work so far, for Apple, Microsoft
+and NVIDIA: one downloads the latest 10-K filings from SEC EDGAR, the other
+extracts revenue, operating income and net income from the SEC's XBRL data.
 
 ## Setup
 
@@ -31,11 +32,19 @@ This writes two files to `data/raw/<ticker>/<accession number>/`: the filing's
 primary HTML document, unmodified, and `metadata.json` with its dates, source
 URL and SHA-256 hash.
 
+```bash
+python -m filingsiq.sec.facts                 # all three companies
+```
+
+This prints three fiscal years of revenue, operating income and net income, and
+writes them to `data/facts/<ticker>/<accession number>/financials.json`. Every
+figure keeps its XBRL concept, unit, period start and end, and source filing.
+
 ## Tests
 
 ```bash
 pytest            # unit tests, no network
-pytest -m live    # downloads the real filings, needs SEC_USER_AGENT
+pytest -m live    # calls the real SEC servers, needs SEC_USER_AGENT
 ```
 
 ## Design decisions
@@ -47,13 +56,28 @@ pytest -m live    # downloads the real filings, needs SEC_USER_AGENT
   Other errors, such as 403 and 404, fail immediately.
 - **Amendments:** 10-K/A filings are excluded, because they often contain only
   part of the report.
+- **One source per company:** financial figures come only from the latest 10-K,
+  which reports three fiscal years. Older filings can disagree with it: Microsoft
+  first reported fiscal 2017 revenue as $89.95 billion, then restated it to
+  $96.57 billion a year later.
+- **Fiscal years come from dates:** in Company Facts, `fy` is the year of the
+  filing, not of the figure, so all three years in one 10-K share the same `fy`.
+  Annual figures are the ones that span 350 to 380 days, which covers 52-week
+  and 53-week years.
+- **Revenue has two concepts:** NVIDIA's latest 10-K uses `Revenues`, Apple's and
+  Microsoft's use `RevenueFromContractWithCustomerExcludingAssessedTax`.
+- **No guessing:** missing or conflicting figures raise an error.
 
 ## Known limitations
 
 - Only AAPL, MSFT and NVDA are supported. Fiscal years end in different months,
   so the latest 10-Ks do not cover the same period. Compare `period_end` first.
 - `period_start` in `metadata.json` is `null`: the SEC submissions feed gives
-  only the period end. It will be read from XBRL data in a later milestone.
+  only the period end. The XBRL figures in `financials.json` have both dates.
+- Annual figures are shown with their own dates, not converted to a common
+  period. The latest fiscal years of NVIDIA (ending 2026-01-25) and Apple (ending
+  2026-09-26) share only 120 days. Aligning them needs quarterly data.
+- Company Facts holds company-wide totals only, not segment or product figures.
 - Only the feed's recent filings are searched, not its older archive files.
 - The rate limit applies per client instance, not across processes.
 
