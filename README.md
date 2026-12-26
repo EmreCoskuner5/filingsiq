@@ -3,8 +3,8 @@
 AI-powered financial document intelligence: retrieve, analyze, compare and
 explain public company filings with source-grounded answers.
 
-**Status:** early development. The first module downloads Apple's latest 10-K
-from SEC EDGAR.
+**Status:** early development. The first module downloads the latest
+10-K filings of Apple, Microsoft and NVIDIA from SEC EDGAR.
 
 ## Setup
 
@@ -23,10 +23,11 @@ clients to identify themselves this way. `.env` is ignored by Git.
 ## Usage
 
 ```bash
-python -m filingsiq.sec.download
+python -m filingsiq.sec.download              # all three companies
+python -m filingsiq.sec.download MSFT NVDA    # only these
 ```
 
-This writes two files to `data/raw/AAPL/<accession number>/`: the filing's
+This writes two files to `data/raw/<ticker>/<accession number>/`: the filing's
 primary HTML document, unmodified, and `metadata.json` with its dates, source
 URL and SHA-256 hash.
 
@@ -34,7 +35,7 @@ URL and SHA-256 hash.
 
 ```bash
 pytest            # unit tests, no network
-pytest -m live    # downloads the real filing, needs SEC_USER_AGENT
+pytest -m live    # downloads the real filings, needs SEC_USER_AGENT
 ```
 
 ## Design decisions
@@ -49,7 +50,8 @@ pytest -m live    # downloads the real filing, needs SEC_USER_AGENT
 
 ## Known limitations
 
-- Only Apple (CIK 0000320193) is supported.
+- Only AAPL, MSFT and NVDA are supported. Fiscal years end in different months,
+  so the latest 10-Ks do not cover the same period. Compare `period_end` first.
 - `period_start` in `metadata.json` is `null`: the SEC submissions feed gives
   only the period end. It will be read from XBRL data in a later milestone.
 - Only the feed's recent filings are searched, not its older archive files.

@@ -6,8 +6,12 @@ from typing import Any
 
 from filingsiq.sec.client import SecClient
 
-APPLE_TICKER = "AAPL"
-APPLE_CIK = "0000320193"
+# Supported companies: ticker -> CIK, the SEC's permanent company identifier.
+COMPANIES = {
+    "AAPL": "0000320193",
+    "MSFT": "0000789019",
+    "NVDA": "0001045810",
+}
 
 
 class FilingNotFoundError(LookupError):
