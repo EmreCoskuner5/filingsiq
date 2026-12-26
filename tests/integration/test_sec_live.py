@@ -7,6 +7,7 @@ import pytest
 from filingsiq.config import get_sec_user_agent, load_env_file
 from filingsiq.sec.client import SecClient
 from filingsiq.sec.download import download_filing
+from filingsiq.sec.facts import CONCEPTS, fetch_annual_facts
 from filingsiq.sec.filings import COMPANIES, fetch_latest_10k
 
 
@@ -28,3 +29,18 @@ def test_downloads_latest_10k(tmp_path, ticker, name):
     html = (target / metadata["document_file"]).read_text(encoding="utf-8")
     assert name in html.lower()
     assert "10-K" in html
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("ticker", COMPANIES)
+def test_extracts_annual_facts(ticker):
+    load_env_file()
+    with SecClient(get_sec_user_agent()) as client:
+        filing = fetch_latest_10k(client, COMPANIES[ticker])
+        facts = fetch_annual_facts(client, filing)
+
+    # Missing or conflicting figures would already have raised FactsError.
+    assert len(facts) == 3 * len(CONCEPTS)
+    latest = {f.metric: f.value for f in facts if f.period_end == filing.period_end}
+    assert latest["revenue"] > latest["operating_income"]
+    assert latest["revenue"] > latest["net_income"]

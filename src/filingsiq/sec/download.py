@@ -1,6 +1,5 @@
 """Download the latest 10-K filings: python -m filingsiq.sec.download [TICKER ...]"""
 
-import argparse
 import hashlib
 import json
 import logging
@@ -8,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from filingsiq.config import get_sec_user_agent, load_env_file
+from filingsiq.sec.cli import parse_args
 from filingsiq.sec.client import SecClient
 from filingsiq.sec.filings import COMPANIES, Filing, fetch_latest_10k
 
@@ -48,24 +48,11 @@ def download_filing(
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Download the latest 10-K filings.")
-    parser.add_argument(
-        "tickers",
-        nargs="*",
-        type=str.upper,
-        metavar="TICKER",
-        help=f"any of {', '.join(COMPANIES)} (default: all)",
-    )
-    parser.add_argument("--output-dir", type=Path, default=Path("data/raw"))
-    args = parser.parse_args(argv)
-    unknown = [ticker for ticker in args.tickers if ticker not in COMPANIES]
-    if unknown:
-        parser.error(f"unsupported ticker: {', '.join(unknown)}")
-
+    args = parse_args("Download the latest 10-K filings.", Path("data/raw"), argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     load_env_file()
     with SecClient(get_sec_user_agent()) as client:
-        for ticker in args.tickers or COMPANIES:
+        for ticker in args.tickers:
             filing = fetch_latest_10k(client, COMPANIES[ticker])
             target = download_filing(client, filing, ticker, args.output_dir)
             print(
