@@ -2,7 +2,9 @@ from datetime import date
 
 import pytest
 
-from filingsiq.sec.filings import APPLE_CIK, FilingNotFoundError, select_latest_10k
+from filingsiq.sec.filings import COMPANIES, FilingNotFoundError, select_latest_10k
+
+APPLE_CIK = COMPANIES["AAPL"]
 
 
 def make_submissions(*rows):

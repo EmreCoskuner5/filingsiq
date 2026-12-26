@@ -1,4 +1,4 @@
-"""Download Apple's latest 10-K: python -m filingsiq.sec.download"""
+"""Download the latest 10-K filings: python -m filingsiq.sec.download [TICKER ...]"""
 
 import argparse
 import hashlib
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from filingsiq.config import get_sec_user_agent, load_env_file
 from filingsiq.sec.client import SecClient
-from filingsiq.sec.filings import APPLE_CIK, APPLE_TICKER, Filing, fetch_latest_10k
+from filingsiq.sec.filings import COMPANIES, Filing, fetch_latest_10k
 
 
 def download_filing(
@@ -47,17 +47,31 @@ def download_filing(
     return target
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Download Apple's latest 10-K filing.")
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Download the latest 10-K filings.")
+    parser.add_argument(
+        "tickers",
+        nargs="*",
+        type=str.upper,
+        metavar="TICKER",
+        help=f"any of {', '.join(COMPANIES)} (default: all)",
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("data/raw"))
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    unknown = [ticker for ticker in args.tickers if ticker not in COMPANIES]
+    if unknown:
+        parser.error(f"unsupported ticker: {', '.join(unknown)}")
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     load_env_file()
     with SecClient(get_sec_user_agent()) as client:
-        filing = fetch_latest_10k(client, APPLE_CIK)
-        target = download_filing(client, filing, APPLE_TICKER, args.output_dir)
-    print(f"Saved {filing.form} for period ending {filing.period_end} to {target}")
+        for ticker in args.tickers or COMPANIES:
+            filing = fetch_latest_10k(client, COMPANIES[ticker])
+            target = download_filing(client, filing, ticker, args.output_dir)
+            print(
+                f"{ticker}: saved {filing.form} for period ending "
+                f"{filing.period_end} to {target}"
+            )
 
 
 if __name__ == "__main__":
