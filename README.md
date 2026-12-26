@@ -3,9 +3,10 @@
 AI-powered financial document intelligence: retrieve, analyze, compare and
 explain public company filings with source-grounded answers.
 
-**Status:** early development. Two commands work so far, for Apple, Microsoft
-and NVIDIA: one downloads the latest 10-K filings from SEC EDGAR, the other
-extracts revenue, operating income and net income from the SEC's XBRL data.
+**Status:** early development. Three commands work so far, for Apple, Microsoft
+and NVIDIA. They download the latest 10-K filings from SEC EDGAR, extract
+revenue, operating income and net income from the SEC's XBRL data, and extract
+the text of Risk Factors and Management's Discussion and Analysis (MD&A).
 
 ## Setup
 
@@ -40,10 +41,19 @@ This prints three fiscal years of revenue, operating income and net income, and
 writes them to `data/facts/<ticker>/<accession number>/financials.json`. Every
 figure keeps its XBRL concept, unit, period start and end, and source filing.
 
+```bash
+python -m filingsiq.sec.sections              # all three companies
+```
+
+This reads the downloaded filings, without a network connection, and writes
+Risk Factors and MD&A to `data/sections/<ticker>/<accession number>/sections.json`.
+Each section is a list of paragraphs and tables in reading order, each with the
+page number printed in the filing, so that an answer can cite its source.
+
 ## Tests
 
 ```bash
-pytest            # unit tests, no network
+pytest            # no network; also checks the filings in data/raw, if any
 pytest -m live    # calls the real SEC servers, needs SEC_USER_AGENT
 ```
 
@@ -66,7 +76,16 @@ pytest -m live    # calls the real SEC servers, needs SEC_USER_AGENT
   and 53-week years.
 - **Revenue has two concepts:** NVIDIA's latest 10-K uses `Revenues`, Apple's and
   Microsoft's use `RevenueFromContractWithCustomerExcludingAssessedTax`.
-- **No guessing:** missing or conflicting figures raise an error.
+- **No guessing:** missing or conflicting figures raise an error. So does a
+  section whose heading is not found exactly once.
+- **Sections are found by their full heading:** "Item 1A" alone also appears in
+  the table of contents and at the top of every Microsoft page. A section ends at
+  the heading of the next Item.
+- **Text is kept as filed:** only whitespace, page headers and page footers
+  change. A paragraph cut by a page break is rejoined if its first part does not
+  end with punctuation, and it keeps the page number where it starts.
+- **Tables stay separate from paragraphs:** they give context, and Microsoft also
+  defines its metrics in them. Financial figures still come from XBRL.
 
 ## Known limitations
 
@@ -78,6 +97,12 @@ pytest -m live    # calls the real SEC servers, needs SEC_USER_AGENT
   period. The latest fiscal years of NVIDIA (ending 2026-01-25) and Apple (ending
   2026-09-26) share only 120 days. Aligning them needs quarterly data.
 - Company Facts holds company-wide totals only, not segment or product figures.
+- The section headings and page layouts are those of the three companies' latest
+  10-Ks. A filing with another layout raises an error.
+- Table rows drop their empty cells, so a value can lose its column if a row has a
+  gap. Do not read figures from them.
+- A section contains everything up to the next Item. Microsoft's MD&A therefore
+  ends with its statement of management's responsibility.
 - Only the feed's recent filings are searched, not its older archive files.
 - The rate limit applies per client instance, not across processes.
 
