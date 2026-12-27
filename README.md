@@ -7,8 +7,8 @@ explain public company filings with source-grounded answers.
 latest 10-K filings from SEC EDGAR, extracts revenue, operating income and net
 income from the SEC's XBRL data, extracts the text of Risk Factors and
 Management's Discussion and Analysis (MD&A), and searches that text.
-Claude can then answer a question from the passages found, and every statement
-is shown with the paragraph and page it cites.
+A language model on your own computer can then answer a question from the passages
+found, and every statement is shown with the paragraph and page it cites.
 
 ## Setup
 
@@ -25,9 +25,15 @@ cp .env.example .env           # Windows: copy .env.example .env
 Then put your own name and contact email in `.env`. The SEC asks automated
 clients to identify themselves this way. `.env` is ignored by Git.
 
-Only written answers need a Claude API key. Create one in the
-[Claude Console](https://platform.claude.com) and add it to `.env` as
-`ANTHROPIC_API_KEY`. The API is prepaid and billed separately from a claude.ai plan.
+Written answers also need [Ollama](https://ollama.com/download), which runs the language
+model on your computer, and a model. Qwen3 8B is a 5.2 GB download:
+
+```bash
+ollama pull qwen3:8b
+```
+
+There is no API key and no cost. The filing text and your questions stay on your
+computer.
 
 ## Usage
 
@@ -75,11 +81,14 @@ shared words. `--mode semantic` and `--mode keyword` run only one of them.
 python -m filingsiq.rag.answer "What are Apple's supply chain risks?" --ticker AAPL
 ```
 
-This searches, sends the 20 best chunks and the question to Claude, and prints one
-statement per line with its sources. It warns about a statement without a source, and
-about a number that is not in the cited paragraphs. If the passages do not contain an
-answer, it says so. The model is `claude-haiku-5-5`, unless `FILINGSIQ_LLM_MODEL` in
-`.env` names another Claude model.
+This searches, gives the 20 best chunks and the question to the model, and prints one
+statement per line with its sources. It warns about a statement without a valid source,
+and about a number that is not in the cited paragraphs. If the passages do not contain an
+answer, it says so. Ollama must be running. `--top-k 10` gives the model fewer chunks,
+which is faster.
+
+`FILINGSIQ_LLM_MODEL` in `.env` names another Ollama model. `FILINGSIQ_OLLAMA_URL`
+changes the port, but only addresses on this computer are accepted.
 
 ## Search quality
 
@@ -115,16 +124,16 @@ less on new ones.
 
 ## Answer quality
 
-`python -m filingsiq.rag.evaluate_answers` calls the Claude API for those 15 questions
-and for 5 in [evals/unanswerable.json](evals/unanswerable.json), which the indexed
+`python -m filingsiq.rag.evaluate_answers` asks the local model those 15 questions
+and the 5 in [evals/unanswerable.json](evals/unanswerable.json), which the indexed
 sections do not answer. It counts:
 
 - questions answered, and answers that cite a listed quote;
 - unanswerable questions that were correctly not answered;
 - statements without a source, and statements with a number their source lacks.
 
-**No results yet:** it has not been run with the real model. It also does not check
-whether a cited paragraph really supports its statement. That needs a person.
+**No full results yet:** only a few of these questions were tried with the real model.
+The command also does not check whether a cited paragraph really supports its statement. That needs a person.
 
 ## Tests
 
@@ -181,9 +190,15 @@ pytest -m model   # runs the real embedding model
   over 350 tokens. Apple's and NVIDIA's risk headings are full sentences, which text
   alone cannot tell from a paragraph. This did not improve the search scores: the
   differences are one or two ranks. It does put each risk under its own title.
-- **Claude's citations feature:** each paragraph is sent as a block that can be cited,
-  and the API returns the numbers of the cited blocks. The quotes shown are looked up in
-  our own index, so the model cannot invent or change one.
+- **The model runs on localhost only:** the address must be on this computer, proxy
+  settings are ignored, and Ollama's cloud models are refused.
+- **Quotes are checked in Python:** for each statement the model returns a paragraph id
+  and a short quote. A citation counts only if at least 4 consecutive words are really in
+  that paragraph. What we print is the paragraph from our own index.
+- **No silent cuts:** with a prompt over its context size, Ollama drops text without an
+  error. We set the context to 16,384 tokens, and ask for an error instead of a cut.
+- **No thinking:** Qwen3 can reason before it answers. That is turned off, because it is
+  slower and its text has no citations. Its effect on quality is not measured.
 - **One model call, no LangGraph yet:** search, then answer, has no branches or loops.
 - **Tables are not indexed**, so no result quotes a figure from a shifted column.
 
