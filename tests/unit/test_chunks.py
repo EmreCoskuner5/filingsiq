@@ -54,3 +54,16 @@ def test_no_text_is_lost(max_tokens):
 def test_tables_are_left_out():
     blocks = [Block("table", "a | 1", 1), Block("paragraph", "Text.", 1)]
     assert [c.text for c in chunk_blocks(blocks, len)] == ["Text."]
+
+
+def test_a_bold_sentence_moves_to_the_text_below_it():
+    blocks = [
+        Block("paragraph", "One two three four five six.", 7),
+        Block("paragraph", "Markets are competitive.", 7, heading=True),
+        Block("paragraph", "A b c d e f g h i.", 8),  # with its heading, over the limit
+    ]
+    chunks = chunk_blocks(blocks, lambda text: len(text.split()), max_tokens=12)
+    assert [[p.text for p in c.paragraphs] for c in chunks] == [
+        ["One two three four five six."],
+        ["Markets are competitive.", "A b c d e f g h i."],
+    ]

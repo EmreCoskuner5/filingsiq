@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any, get_args
 
+from filingsiq.rag.chunks import Paragraph
 from filingsiq.rag.embeddings import Embedder
 from filingsiq.rag.index import INDEX_DIR, FilingIndex, FilingIndexError, Hit, Mode
 
@@ -11,15 +12,19 @@ DATASET = Path("evals/retrieval.json")
 TOP_K = 5
 
 
+def has_evidence(paragraph: Paragraph, evidence: list[dict[str, Any]]) -> bool:
+    """True if the paragraph contains one of the quotes, on the quote's page."""
+    return any(
+        paragraph.page == item["page"] and item["quote"] in paragraph.text
+        for item in evidence
+    )
+
+
 def rank_of_evidence(hits: list[Hit], evidence: list[dict[str, Any]]) -> int | None:
     """Rank of the first hit with an evidence quote on its page, or None."""
     for rank, hit in enumerate(hits, start=1):
-        for paragraph in hit.paragraphs:
-            if any(
-                paragraph.page == item["page"] and item["quote"] in paragraph.text
-                for item in evidence
-            ):
-                return rank
+        if any(has_evidence(paragraph, evidence) for paragraph in hit.paragraphs):
+            return rank
     return None
 
 

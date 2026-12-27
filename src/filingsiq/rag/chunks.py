@@ -8,6 +8,8 @@ from filingsiq.sec.sections import Block
 
 # The embedding model reads at most 512 tokens. Smaller chunks keep one topic each.
 MAX_TOKENS = 350
+# Headings may take a chunk over the limit by this share of it, to stay with their text.
+HEADING_SHARE = 0.25
 
 SENTENCE_BREAK = re.compile(r"(?<=[.;?!])\s+(?=[A-Z•“(])")
 
@@ -35,35 +37,38 @@ def chunk_blocks(
     """Pack consecutive paragraphs into chunks of at most `max_tokens`.
 
     Tables are left out: their columns can shift, so they must not be quoted.
-    Only a single sentence longer than the limit makes a larger chunk.
+    Only a long sentence, or headings kept with their text, make a larger chunk.
     """
     paragraphs = [
-        Paragraph(part, block.page)
+        (Paragraph(part, block.page), block.heading or _is_heading(part))
         for block in blocks
         if block.kind == "paragraph"
         for part in _split_long(block.text, count_tokens, max_tokens)
     ]
     chunks: list[Chunk] = []
-    current: list[Paragraph] = []
+    current: list[tuple[Paragraph, bool]] = []
     size = 0
-    for paragraph in paragraphs:
+
+    def close(group: list[tuple[Paragraph, bool]]) -> None:
+        if group:
+            chunks.append(Chunk(tuple(p for p, _ in group)))
+
+    for paragraph, is_heading in paragraphs:
         tokens = count_tokens(paragraph.text)
         if current and size + tokens > max_tokens:
             # A heading belongs with the text below it, not at the end of a chunk.
-            headings: list[Paragraph] = []
-            while current and _is_heading(current[-1].text):
+            headings: list[tuple[Paragraph, bool]] = []
+            while current and current[-1][1]:
                 headings.insert(0, current.pop())
-            if current:
-                chunks.append(Chunk(tuple(current)))
+            close(current)
             current = headings
-            size = sum(count_tokens(p.text) for p in current)
-            if current and size + tokens > max_tokens:
-                chunks.append(Chunk(tuple(current)))
+            size = sum(count_tokens(p.text) for p, _ in current)
+            if size > max_tokens * HEADING_SHARE and size + tokens > max_tokens:
+                close(current)
                 current, size = [], 0
-        current.append(paragraph)
+        current.append((paragraph, is_heading))
         size += tokens
-    if current:
-        chunks.append(Chunk(tuple(current)))
+    close(current)
     return chunks
 
 

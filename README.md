@@ -7,7 +7,8 @@ explain public company filings with source-grounded answers.
 latest 10-K filings from SEC EDGAR, extracts revenue, operating income and net
 income from the SEC's XBRL data, extracts the text of Risk Factors and
 Management's Discussion and Analysis (MD&A), and searches that text.
-It returns passages with their page numbers; it does not write answers yet.
+Claude can then answer a question from the passages found, and every statement
+is shown with the paragraph and page it cites.
 
 ## Setup
 
@@ -23,6 +24,10 @@ cp .env.example .env           # Windows: copy .env.example .env
 
 Then put your own name and contact email in `.env`. The SEC asks automated
 clients to identify themselves this way. `.env` is ignored by Git.
+
+Only written answers need a Claude API key. Create one in the
+[Claude Console](https://platform.claude.com) and add it to `.env` as
+`ANTHROPIC_API_KEY`. The API is prepaid and billed separately from a claude.ai plan.
 
 ## Usage
 
@@ -66,6 +71,16 @@ Narrow a search with `--ticker`, `--section risk_factors` or `--section mda`.
 By default the search is hybrid: it combines a ranking by meaning with a ranking by
 shared words. `--mode semantic` and `--mode keyword` run only one of them.
 
+```bash
+python -m filingsiq.rag.answer "What are Apple's supply chain risks?" --ticker AAPL
+```
+
+This searches, sends the 20 best chunks and the question to Claude, and prints one
+statement per line with its sources. It warns about a statement without a source, and
+about a number that is not in the cited paragraphs. If the passages do not contain an
+answer, it says so. The model is `claude-haiku-5-5`, unless `FILINGSIQ_LLM_MODEL` in
+`.env` names another Claude model.
+
 ## Search quality
 
 `python -m filingsiq.rag.evaluate` asks the 15 questions in
@@ -76,9 +91,9 @@ five results. MRR also rewards a higher rank: 1 for first place, 1/2 for second.
 
 | Search | hit@1 | hit@5 | MRR@5 |
 |---|---|---|---|
-| Semantic | 5/15 | 12/15 | 0.51 |
-| Keyword (BM25) | 7/15 | 11/15 | 0.59 |
-| Hybrid (default) | 6/15 | 12/15 | 0.59 |
+| Semantic | 4/15 | 12/15 | 0.49 |
+| Keyword (BM25) | 7/15 | 11/15 | 0.57 |
+| Hybrid (default) | 6/15 | 12/15 | 0.58 |
 
 Hybrid search did not find more answers than semantic search: it gained one question
 and lost another. It did rank the evidence higher on average.
@@ -86,6 +101,30 @@ and lost another. It did rank the evidence higher on average.
 Fifteen questions are few: one question moves hit@5 by 7 points. The scoring is
 also strict. A result can answer the question with a passage that is not listed
 as evidence, and still count as a miss.
+
+Answers use more results than a person would read. These are the hybrid results with
+more chunks, where "quotes" counts all 30 listed quotes:
+
+| Chunks | 5 | 10 | 15 | 20 | 30 |
+|---|---|---|---|---|---|
+| Questions with evidence | 12/15 | 13/15 | 14/15 | 14/15 | 15/15 |
+| Quotes found | 17/30 | 21/30 | 25/30 | 28/30 | 30/30 |
+
+Answers use 20. That number was chosen on these same questions, so expect somewhat
+less on new ones.
+
+## Answer quality
+
+`python -m filingsiq.rag.evaluate_answers` calls the Claude API for those 15 questions
+and for 5 in [evals/unanswerable.json](evals/unanswerable.json), which the indexed
+sections do not answer. It counts:
+
+- questions answered, and answers that cite a listed quote;
+- unanswerable questions that were correctly not answered;
+- statements without a source, and statements with a number their source lacks.
+
+**No results yet:** it has not been run with the real model. It also does not check
+whether a cited paragraph really supports its statement. That needs a person.
 
 ## Tests
 
@@ -137,6 +176,15 @@ pytest -m model   # runs the real embedding model
   defaults, because tuning them on 15 questions would only fit those questions.
 - **BM25 runs in memory** on every search. That is simple, and fast enough for a few
   hundred chunks, but not for thousands of filings.
+- **Headings are found by their style:** a paragraph printed entirely in bold is a
+  heading, so it stays with the text below it, even if the chunk then goes a little
+  over 350 tokens. Apple's and NVIDIA's risk headings are full sentences, which text
+  alone cannot tell from a paragraph. This did not improve the search scores: the
+  differences are one or two ranks. It does put each risk under its own title.
+- **Claude's citations feature:** each paragraph is sent as a block that can be cited,
+  and the API returns the numbers of the cited blocks. The quotes shown are looked up in
+  our own index, so the model cannot invent or change one.
+- **One model call, no LangGraph yet:** search, then answer, has no branches or loops.
 - **Tables are not indexed**, so no result quotes a figure from a shifted column.
 
 ## Known limitations
@@ -144,8 +192,10 @@ pytest -m model   # runs the real embedding model
 - Search always returns the best chunks it has, even if none answers the question.
 - BM25 matches exact word forms only: "chip" does not find "chips".
 - A paragraph that continues on the next page is cited with its first page.
-- Some of Apple's headings are full sentences. They look like paragraphs, so one can
-  end up at the end of the chunk before its text.
+- A real citation can still be a poor one: the paragraph exists, but may not support the
+  statement. The warnings do not catch this.
+- Written answers do not use the XBRL figures yet. They can only repeat a figure that a
+  paragraph states.
 - Only AAPL, MSFT and NVDA are supported. Fiscal years end in different months,
   so the latest 10-Ks do not cover the same period. Compare `period_end` first.
 - `period_start` in `metadata.json` is `null`: the SEC submissions feed gives
