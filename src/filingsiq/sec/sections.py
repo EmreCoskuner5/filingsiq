@@ -34,6 +34,7 @@ PAGE_FOOTER = re.compile(r"(?:.*\| )?(\d{1,3})")
 PAGE_HEADER = re.compile(
     r"Table of Contents|PART [IV]+|Item \d+[A-C]?(?:, \d+[A-C]?)*"
 )
+FONT_WEIGHT = re.compile(r"font-weight:(\w+)")
 SENTENCE_END = re.compile(r"[.:;?!][\"”’)]*$")
 
 
@@ -46,6 +47,7 @@ class Block:
     kind: Literal["paragraph", "table"]
     text: str
     page: int | None = None  # as printed in the filing; where the block starts
+    heading: bool = False  # a paragraph printed entirely in bold
 
 
 def extract_sections(html: bytes) -> dict[str, list[Block]]:
@@ -59,23 +61,32 @@ def extract_sections(html: bytes) -> dict[str, list[Block]]:
 def _read_pages(html: bytes) -> list[list[Block]]:
     """Flatten the HTML tree into blocks, split where the filing breaks a page."""
     pages: list[list[Block]] = [[]]
-    inline: list[str] = []  # text collected since the last block boundary
+    # Text collected since the last block boundary, and whether it is bold.
+    inline: list[tuple[str, bool]] = []
 
     def flush() -> None:
-        text = _clean("".join(inline))
+        text = _clean("".join(part for part, _ in inline))
+        heading = all(bold for part, bold in inline if part.strip())
         # Microsoft puts a bullet in its own element, before the paragraph.
         if text == "•":
             return
         inline.clear()
         if text:
-            pages[-1].append(Block("paragraph", re.sub(r"^•\s*", "• ", text)))
+            text = re.sub(r"^•\s*", "• ", text)
+            pages[-1].append(Block("paragraph", text, heading=heading))
 
-    def visit(element: lxml.html.HtmlElement) -> None:
+    def visit(element: lxml.html.HtmlElement, bold: bool = False) -> None:
         if not isinstance(element.tag, str):  # a comment
             return
         style = element.get("style", "").replace(" ", "")
         if "display:none" in style:  # XBRL data that a reader never sees
             return
+        if weight := FONT_WEIGHT.search(style):  # otherwise inherited
+            bold = weight[1] in ("bold", "bolder") or (
+                weight[1].isdigit() and int(weight[1]) >= 600
+            )
+        elif element.tag in ("b", "strong"):
+            bold = True
         if element.tag == "table":
             flush()
             if text := _table_text(element):
@@ -86,14 +97,14 @@ def _read_pages(html: bytes) -> list[list[Block]]:
             pages.append([])
             return
         if element.tag == "br":
-            inline.append(" ")
+            inline.append((" ", bold))
         is_block = element.tag in BLOCK_TAGS
         if is_block:
             flush()
-        inline.append(element.text or "")
+        inline.append((element.text or "", bold))
         for child in element:
-            visit(child)
-            inline.append(child.tail or "")
+            visit(child, bold)
+            inline.append((child.tail or "", bold))
         if is_block:
             flush()
 
@@ -189,7 +200,11 @@ def _join_split_paragraphs(section: list[Block]) -> list[Block]:
             and previous.kind == block.kind == "paragraph"
             and not SENTENCE_END.search(previous.text)
         ):
-            joined[-1] = replace(joined[-1], text=f"{joined[-1].text} {block.text}")
+            joined[-1] = replace(
+                joined[-1],
+                text=f"{joined[-1].text} {block.text}",
+                heading=joined[-1].heading and block.heading,
+            )
         else:
             joined.append(block)
     return joined

@@ -165,8 +165,11 @@ def test_command_saves_sections_with_their_source(monkeypatch, tmp_path):
     path = tmp_path / "data/sections/AAPL/0000000001-03-000002/sections.json"
     assert json.loads(path.read_text(encoding="utf-8")) == METADATA | {
         "sections": {
-            "risk_factors": [{"kind": "paragraph", "text": "A risk.", "page": 7}],
-            "mda": [{"kind": "paragraph", "text": "A result.", "page": 8}],
+            name: [{"kind": "paragraph", "text": text, "page": page, "heading": False}]
+            for name, text, page in (
+                ("risk_factors", "A risk.", 7),
+                ("mda", "A result.", 8),
+            )
         }
     }
 
@@ -181,3 +184,18 @@ def test_changed_html_is_rejected(tmp_path):
     target = save_filing(tmp_path, filing(risk_factors="<p>Edited.</p>"))
     with pytest.raises(SectionError, match="SHA-256"):
         load_filing(target)
+
+
+@pytest.mark.parametrize(
+    ("html", "heading"),
+    [
+        ('<p><span style="font-weight: 700">A risk.</span></p>', True),
+        ('<p style="font-weight:bold"><i>A</i> risk.</p>', True),
+        ("<p><b>A risk.</b> </p>", True),
+        ('<p><b>A risk.</b> <span style="font-weight:400">Text.</span></p>', False),
+        ('<p style="font-weight:700"><span style="font-weight:400">A.</span></p>', False),
+        ("<p>Text.</p>", False),
+    ],
+)
+def test_a_paragraph_entirely_in_bold_is_a_heading(html, heading):
+    assert [b.heading for b in risk_factors(html)] == [heading]

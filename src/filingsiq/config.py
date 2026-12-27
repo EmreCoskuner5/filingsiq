@@ -4,6 +4,8 @@ import os
 
 from dotenv import find_dotenv, load_dotenv
 
+DEFAULT_LLM_MODEL = "claude-haiku-5-5"
+
 
 class ConfigError(RuntimeError):
     """A required setting is missing or still has its placeholder value."""
@@ -23,3 +25,8 @@ def get_sec_user_agent() -> str:
             "See .env.example for the format."
         )
     return value
+
+
+def get_llm_model() -> str:
+    """Return the Claude model that writes the answers."""
+    return os.environ.get("FILINGSIQ_LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL

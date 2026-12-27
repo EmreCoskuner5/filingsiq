@@ -1,0 +1,14 @@
+{
+  "filings": {
+    "AAPL": "0000320193-26-000026",
+    "MSFT": "0001193125-26-323660",
+    "NVDA": "0001045810-26-000021"
+  },
+  "questions": [
+    {"ticker": "AAPL", "question": "Who is Apple's chief executive officer?"},
+    {"ticker": "AAPL", "question": "How much did Apple pay to buy Beats?"},
+    {"ticker": "MSFT", "question": "How many people work at Microsoft?"},
+    {"ticker": "NVDA", "question": "Which accounting firm audits NVIDIA?"},
+    {"ticker": "NVDA", "question": "How much was NVIDIA's chief executive officer paid?"}
+  ]
+}
