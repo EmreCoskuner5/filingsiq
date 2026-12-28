@@ -132,8 +132,32 @@ sections do not answer. It counts:
 - unanswerable questions that were correctly not answered;
 - statements without a source, and statements with a number their source lacks.
 
-**No full results yet:** only a few of these questions were tried with the real model.
-The command also does not check whether a cited paragraph really supports its statement. That needs a person.
+The first full run, with `qwen3:8b` on an Apple M4 Pro, was before the changes below:
+
+| Measure | First run |
+|---|---|
+| Questions answered | 13/15 |
+| Answers that cite a listed quote | 12/15 |
+| Unanswerable questions not answered | 5/5 |
+| Failed questions | 1/20 |
+| Statements without a source | 11/87 |
+| Statements with a number their source lacks | 0/87 |
+
+It led to three changes in how the model is asked and checked: limits on the length of
+its reply, the quote before the sentence, and quotes looked up in all paragraphs. The
+full run has **not been repeated yet** with these changes.
+
+- **The failed question** was about European AI rules. The model repeated one sentence
+  until it reached the output limit.
+- **"Who makes NVIDIA's chips?" was not found.** Its passage ranks 28th, so it is not
+  among the 20 chunks. It also names no maker: TSMC and Samsung are in Item 1
+  (Business), which is not indexed.
+- **The answer about export rules cited no listed quote.** We did not add its sources to
+  the list. When we ran the question again, some sentences said more than their source.
+  For example, a rule that the U.S. government "may also impose" became an existing one.
+
+The command does not check whether a cited paragraph really supports its statement.
+That needs a person.
 
 ## Tests
 
@@ -195,6 +219,14 @@ pytest -m model   # runs the real embedding model
 - **Quotes are checked in Python:** for each statement the model returns a paragraph id
   and a short quote. A citation counts only if at least 4 consecutive words are really in
   that paragraph. What we print is the paragraph from our own index.
+- **An exact quote with a wrong id still counts:** the model often copies a quote
+  correctly but names another paragraph. A quote of 8 words or more is then looked up in
+  all the passages, and we cite the first paragraph that contains it.
+- **The reply has limits:** at most 8 statements, 3 citations each and 500 characters per
+  quote. Ollama enforces them while the model writes, so a model that repeats itself
+  stops after 8 statements. A repeated sentence is shown once.
+- **The quote comes before the sentence:** the model then starts from the filing's words.
+  With the sentence first, it sometimes "quoted" its own sentence.
 - **No silent cuts:** with a prompt over its context size, Ollama drops text without an
   error. We set the context to 16,384 tokens, and ask for an error instead of a cut.
 - **No thinking:** Qwen3 can reason before it answers. That is turned off, because it is
@@ -205,10 +237,16 @@ pytest -m model   # runs the real embedding model
 ## Known limitations
 
 - Search always returns the best chunks it has, even if none answers the question.
+- Only Items 1A and 7 are indexed. What a 10-K says elsewhere, such as the names of
+  NVIDIA's chip makers in Item 1, cannot be found.
+- A correct quote can still be rejected. The model often starts a quote with a capital
+  letter where the filing has a small one, and the check does not allow any change to the
+  words. The statement then has a warning, although its source is right.
 - BM25 matches exact word forms only: "chip" does not find "chips".
 - A paragraph that continues on the next page is cited with its first page.
 - A real citation can still be a poor one: the paragraph exists, but may not support the
-  statement. The warnings do not catch this.
+  statement. The warnings do not catch this. Small models also state a risk as a fact, or
+  repeat a point in other words.
 - Written answers do not use the XBRL figures yet. They can only repeat a figure that a
   paragraph states.
 - Only AAPL, MSFT and NVDA are supported. Fiscal years end in different months,

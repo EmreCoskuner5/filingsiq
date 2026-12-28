@@ -89,15 +89,42 @@ def test_a_real_quote_becomes_a_source(quote):
     ("paragraph_id", "quote"),
     [
         (1, "suppliers are in Europe, and it relies"),  # invented
-        (2, "suppliers are in Asia, and it relies"),  # in another paragraph
+        (2, "suppliers are in Asia, and it"),  # elsewhere, but too short to look up
         (1, "The Company’s"),  # too short to prove anything
-        (3, "suppliers are in Asia, and it relies"),  # no such paragraph
-        (-1, "The Company repurchased $85.8 billion of its stock"),
+        (3, "suppliers are in Asia, and it"),  # no such paragraph
+        (-1, "The Company repurchased $85.8 billion"),
     ],
 )
 def test_a_wrong_quote_is_not_a_source(paragraph_id, quote):
     [result] = ask(statement(paragraph_id, quote)).statements
     assert result.sources == ()
+
+
+@pytest.mark.parametrize("wrong_id", [0, 2, 99, -1])
+def test_a_long_exact_quote_is_found_despite_a_wrong_id(wrong_id):
+    quote = "suppliers are in Asia, and it relies on single sources"
+    [result] = ask(statement(wrong_id, quote)).statements
+    assert [s.paragraph for s in result.sources] == [HITS[0].paragraphs[1]]
+
+
+def test_a_repeated_sentence_becomes_one_statement():
+    first, second = (
+        statement(1, "suppliers are in Asia"),
+        statement(2, "The Company repurchased $85.8 billion"),
+    )
+    [result] = ask({"statements": first["statements"] + second["statements"]}).statements
+    assert [s.paragraph.page for s in result.sources] == [8, 28]
+
+
+def test_the_model_cannot_write_without_end():
+    requests = []
+    ask({"statements": []}, requests=requests)
+    schema = requests[0]["format"]
+    assert schema["properties"]["statements"]["maxItems"] == 8
+    statement_schema = schema["$defs"]["_Statement"]["properties"]
+    assert list(statement_schema) == ["citations", "text"]  # the quote comes first
+    assert statement_schema["citations"]["maxItems"] == 3
+    assert schema["$defs"]["_Citation"]["properties"]["quote"]["maxLength"] == 500
 
 
 def test_an_unfinished_answer_is_an_error():
