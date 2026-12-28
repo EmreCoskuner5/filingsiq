@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 
 from filingsiq.rag import evaluate_answers
-from filingsiq.rag.answer import Answer, Source, Statement
 from filingsiq.rag.chunks import Paragraph
 from filingsiq.rag.index import Hit
+from filingsiq.rag.statements import Answer, AnswerError, Source, Statement
 
 FILINGS = {"AAPL": "1"}
 
@@ -33,6 +33,7 @@ def test_counts_evidence_warnings_and_refusals(monkeypatch, tmp_path, capsys):
         tmp_path / "a.json",
         {"ticker": "AAPL", "question": "Good?", "evidence": evidence},
         {"ticker": "AAPL", "question": "Missed?", "evidence": evidence},
+        {"ticker": "AAPL", "question": "Blocked?", "evidence": evidence},
     )
     write(
         tmp_path / "u.json",
@@ -47,21 +48,23 @@ def test_counts_evidence_warnings_and_refusals(monkeypatch, tmp_path, capsys):
         def search(self, question, **kwargs):
             return [hit]
 
+    class FakeWriter:
+        def answer(self, question, hits):
+            if question == "Blocked?":
+                raise AnswerError("stopped early")
+            return Answer(answers[question], "test-model", 10, 2)
+
     monkeypatch.setattr(evaluate_answers, "DATASET", tmp_path / "a.json")
     monkeypatch.setattr(evaluate_answers, "UNANSWERABLE", tmp_path / "u.json")
     monkeypatch.setattr(evaluate_answers, "FilingIndex", FakeIndex)
     monkeypatch.setattr(evaluate_answers, "Embedder", lambda: None)
-    monkeypatch.setattr(evaluate_answers, "create_client", lambda: None)
-    monkeypatch.setattr(
-        evaluate_answers,
-        "answer_question",
-        lambda client, model, question, hits: Answer(answers[question], model, 10, 2),
-    )
-    evaluate_answers.main()
+    monkeypatch.setattr(evaluate_answers, "OllamaWriter", lambda *args: FakeWriter())
+    evaluate_answers.main([])
     output = " ".join(capsys.readouterr().out.split())
-    assert "answered 1/2" in output
-    assert "cites the listed evidence 1/2" in output
+    assert "answered 1/3" in output
+    assert "cites the listed evidence 1/3" in output
     assert "unanswerable, and not found 1/2" in output
+    assert "failed, no usable answer 1" in output
     assert "statements without a source 2/4" in output
     assert "statements with other numbers 1/4" in output
     assert "tokens 40 input, 8 output" in output

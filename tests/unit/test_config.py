@@ -4,6 +4,7 @@ from filingsiq.config import (
     DEFAULT_LLM_MODEL,
     ConfigError,
     get_llm_model,
+    get_ollama_url,
     get_sec_user_agent,
 )
 
@@ -27,3 +28,12 @@ def test_llm_model_has_a_default(monkeypatch):
     assert get_llm_model() == DEFAULT_LLM_MODEL
     monkeypatch.setenv("FILINGSIQ_LLM_MODEL", "other-model")
     assert get_llm_model() == "other-model"
+
+
+@pytest.mark.parametrize("url", ["https://ollama.com", "http://localhost.evil.com:11434"])
+def test_ollama_must_be_on_this_computer(monkeypatch, url):
+    monkeypatch.setenv("FILINGSIQ_OLLAMA_URL", "http://127.0.0.1:11434/")
+    assert get_ollama_url() == "http://127.0.0.1:11434"
+    monkeypatch.setenv("FILINGSIQ_OLLAMA_URL", url)
+    with pytest.raises(ConfigError, match="localhost"):
+        get_ollama_url()

@@ -7,8 +7,8 @@ explain public company filings with source-grounded answers.
 latest 10-K filings from SEC EDGAR, extracts revenue, operating income and net
 income from the SEC's XBRL data, extracts the text of Risk Factors and
 Management's Discussion and Analysis (MD&A), and searches that text.
-Claude can then answer a question from the passages found, and every statement
-is shown with the paragraph and page it cites.
+A language model on your own computer can then answer a question from the passages
+found, and every statement is shown with the paragraph and page it cites.
 
 ## Setup
 
@@ -25,9 +25,15 @@ cp .env.example .env           # Windows: copy .env.example .env
 Then put your own name and contact email in `.env`. The SEC asks automated
 clients to identify themselves this way. `.env` is ignored by Git.
 
-Only written answers need a Claude API key. Create one in the
-[Claude Console](https://platform.claude.com) and add it to `.env` as
-`ANTHROPIC_API_KEY`. The API is prepaid and billed separately from a claude.ai plan.
+Written answers also need [Ollama](https://ollama.com/download), which runs the language
+model on your computer, and a model. Qwen3 8B is a 5.2 GB download:
+
+```bash
+ollama pull qwen3:8b
+```
+
+There is no API key and no cost. The filing text and your questions stay on your
+computer.
 
 ## Usage
 
@@ -75,11 +81,14 @@ shared words. `--mode semantic` and `--mode keyword` run only one of them.
 python -m filingsiq.rag.answer "What are Apple's supply chain risks?" --ticker AAPL
 ```
 
-This searches, sends the 20 best chunks and the question to Claude, and prints one
-statement per line with its sources. It warns about a statement without a source, and
-about a number that is not in the cited paragraphs. If the passages do not contain an
-answer, it says so. The model is `claude-haiku-5-5`, unless `FILINGSIQ_LLM_MODEL` in
-`.env` names another Claude model.
+This searches, gives the 20 best chunks and the question to the model, and prints one
+statement per line with its sources. It warns about a statement without a valid source,
+and about a number that is not in the cited paragraphs. If the passages do not contain an
+answer, it says so. Ollama must be running. `--top-k 10` gives the model fewer chunks,
+which is faster.
+
+`FILINGSIQ_LLM_MODEL` in `.env` names another Ollama model. `FILINGSIQ_OLLAMA_URL`
+changes the port, but only addresses on this computer are accepted.
 
 ## Search quality
 
@@ -115,16 +124,40 @@ less on new ones.
 
 ## Answer quality
 
-`python -m filingsiq.rag.evaluate_answers` calls the Claude API for those 15 questions
-and for 5 in [evals/unanswerable.json](evals/unanswerable.json), which the indexed
+`python -m filingsiq.rag.evaluate_answers` asks the local model those 15 questions
+and the 5 in [evals/unanswerable.json](evals/unanswerable.json), which the indexed
 sections do not answer. It counts:
 
 - questions answered, and answers that cite a listed quote;
 - unanswerable questions that were correctly not answered;
 - statements without a source, and statements with a number their source lacks.
 
-**No results yet:** it has not been run with the real model. It also does not check
-whether a cited paragraph really supports its statement. That needs a person.
+The first full run, with `qwen3:8b` on an Apple M4 Pro, was before the changes below:
+
+| Measure | First run |
+|---|---|
+| Questions answered | 13/15 |
+| Answers that cite a listed quote | 12/15 |
+| Unanswerable questions not answered | 5/5 |
+| Failed questions | 1/20 |
+| Statements without a source | 11/87 |
+| Statements with a number their source lacks | 0/87 |
+
+It led to three changes in how the model is asked and checked: limits on the length of
+its reply, the quote before the sentence, and quotes looked up in all paragraphs. The
+full run has **not been repeated yet** with these changes.
+
+- **The failed question** was about European AI rules. The model repeated one sentence
+  until it reached the output limit.
+- **"Who makes NVIDIA's chips?" was not found.** Its passage ranks 28th, so it is not
+  among the 20 chunks. It also names no maker: TSMC and Samsung are in Item 1
+  (Business), which is not indexed.
+- **The answer about export rules cited no listed quote.** We did not add its sources to
+  the list. When we ran the question again, some sentences said more than their source.
+  For example, a rule that the U.S. government "may also impose" became an existing one.
+
+The command does not check whether a cited paragraph really supports its statement.
+That needs a person.
 
 ## Tests
 
@@ -181,19 +214,39 @@ pytest -m model   # runs the real embedding model
   over 350 tokens. Apple's and NVIDIA's risk headings are full sentences, which text
   alone cannot tell from a paragraph. This did not improve the search scores: the
   differences are one or two ranks. It does put each risk under its own title.
-- **Claude's citations feature:** each paragraph is sent as a block that can be cited,
-  and the API returns the numbers of the cited blocks. The quotes shown are looked up in
-  our own index, so the model cannot invent or change one.
+- **The model runs on localhost only:** the address must be on this computer, proxy
+  settings are ignored, and Ollama's cloud models are refused.
+- **Quotes are checked in Python:** for each statement the model returns a paragraph id
+  and a short quote. A citation counts only if at least 4 consecutive words are really in
+  that paragraph. What we print is the paragraph from our own index.
+- **An exact quote with a wrong id still counts:** the model often copies a quote
+  correctly but names another paragraph. A quote of 8 words or more is then looked up in
+  all the passages, and we cite the first paragraph that contains it.
+- **The reply has limits:** at most 8 statements, 3 citations each and 500 characters per
+  quote. Ollama enforces them while the model writes, so a model that repeats itself
+  stops after 8 statements. A repeated sentence is shown once.
+- **The quote comes before the sentence:** the model then starts from the filing's words.
+  With the sentence first, it sometimes "quoted" its own sentence.
+- **No silent cuts:** with a prompt over its context size, Ollama drops text without an
+  error. We set the context to 16,384 tokens, and ask for an error instead of a cut.
+- **No thinking:** Qwen3 can reason before it answers. That is turned off, because it is
+  slower and its text has no citations. Its effect on quality is not measured.
 - **One model call, no LangGraph yet:** search, then answer, has no branches or loops.
 - **Tables are not indexed**, so no result quotes a figure from a shifted column.
 
 ## Known limitations
 
 - Search always returns the best chunks it has, even if none answers the question.
+- Only Items 1A and 7 are indexed. What a 10-K says elsewhere, such as the names of
+  NVIDIA's chip makers in Item 1, cannot be found.
+- A correct quote can still be rejected. The model often starts a quote with a capital
+  letter where the filing has a small one, and the check does not allow any change to the
+  words. The statement then has a warning, although its source is right.
 - BM25 matches exact word forms only: "chip" does not find "chips".
 - A paragraph that continues on the next page is cited with its first page.
 - A real citation can still be a poor one: the paragraph exists, but may not support the
-  statement. The warnings do not catch this.
+  statement. The warnings do not catch this. Small models also state a risk as a fact, or
+  repeat a point in other words.
 - Written answers do not use the XBRL figures yet. They can only repeat a figure that a
   paragraph states.
 - Only AAPL, MSFT and NVDA are supported. Fiscal years end in different months,
